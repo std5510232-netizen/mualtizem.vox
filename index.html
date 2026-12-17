@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mualtizem.vox Studio — SPICE Transient & AC/DC Simulator</title>
+    <style>
+        :root {
+            --bg-dark: #121417;
+            --bg-panel: #1b1e24;
+            --bg-hover: #262b33;
+            --border-color: #2e3440;
+            --accent-blue: #3b82f6;
+            --accent-green: #10b981;
+            --accent-red: #ef4444;
+            --accent-amber: #f59e0b;
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; user-select: none; -webkit-user-select: none; }
+        body { background-color: var(--bg-dark); color: var(--text-main); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+        /* Top Menu Bar */
+        .top-bar {
+            height: 44px; background: var(--bg-panel); border-bottom: 1px solid var(--border-color);
+            display: flex; align-items: center; justify-content: space-between; padding: 0 10px; z-index: 30;
+        }
+        .brand-group { display: flex; align-items: center; gap: 8px; }
+        .badge { background: var(--accent-blue); color: #fff; font-size: 10px; padding: 2px 6px; border-radius: 3px; font-weight: 800; letter-spacing: 0.5px; }
+        .title { font-size: 13px; font-weight: 700; color: #fff; }
+        .dev-credit { font-size: 10px; color: var(--text-muted); border-left: 1px solid var(--border-color); padding-left: 8px; display: none; }
+        @media(min-width: 480px) { .dev-credit { display: inline-block; } }
+
+        .action-group { display: flex; align-items: center; gap: 5px; }
+        .top-btn {
+            background: var(--bg-hover); border: 1px solid var(--border-color); color: var(--text-main);
+            padding: 5px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; cursor: pointer;
+        }
+        .top-btn:active { background: #374151; }
+        .btn-run {
+            background: var(--accent-green); color: #022c22; border: none; padding: 5px 12px;
+            border-radius: 4px; font-size: 12px; font-weight: 800; cursor: pointer;
+        }
+        .btn-run.running { background: var(--accent-red); color: #fff; }
+
+        /* Workspace Layout */
+        .workspace { flex: 1; display: flex; position: relative; overflow: hidden; }
+
+        /* Left Component Palette */
+        .side-dock {
+            width: 56px; background: var(--bg-panel); border-right: 1px solid var(--border-color);
+            display: flex; flex-direction: column; align-items: center; padding: 6px 0; gap: 4px;
+            overflow-y: auto; z-index: 20;
+        }
+        .dock-btn {
+            width: 44px; min-height: 42px; background: transparent; border: 1px solid transparent; border-radius: 5px;
+            color: var(--text-muted); display: flex; flex-direction: column; align-items: center; justify-content: center;
+            gap: 2px; cursor: pointer;
+        }
+        .dock-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+        .dock-btn span { font-size: 8.5px; font-weight: 700; letter-spacing: 0.2px; }
+        .dock-btn.active { background: rgba(59, 130, 246, 0.18); border-color: var(--accent-blue); color: var(--accent-blue); }
+        .dock-sep { width: 30px; height: 1px; background: var(--border-color); margin: 2px 0; }
+
+        /* Canvas Area */
+        #canvas-wrap { flex: 1; position: relative; background: #ffffff; touch-action: none; overflow: hidden; }
+        canvas#schematicCanvas { display: block; width: 100%; height: 100%; }
+
+        /* Zoom Floating Controls */
+        .zoom-controls {
+            position: absolute; bottom: 12px; left: 12px; display: flex; gap: 4px;
+            background: rgba(27, 30, 36, 0.9); padding: 4px; border-radius: 6px; border: 1px solid var(--border-color); z-index: 15;
+        }
+        .zoom-btn {
+            width: 28px; height: 28px; background: var(--bg-hover); border: 1px solid var(--border-color);
+            color: #fff; border-radius: 4px; font-weight: bold; font-size: 14px; cursor: pointer;
+        }
+
+        /* Component Property Inspector */
+        #inspector {
+            position: absolute; top: 10px; right: 10px; width: 185px; background: rgba(18, 20, 23, 0.96);
+            border: 1px solid var(--border-color); border-radius: 6px; padding: 10px;
+            display: none; flex-direction: column; gap: 7px; box-shadow: 0 10px 25px rgba(0,0,0,0.4); z-index: 25;
+        }
+        .insp-head { font-size: 11px; font-weight: 800; color: var(--accent-blue); border-bottom: 1px solid var(--border-color); padding-bottom: 4px; display: flex; justify-content: space-between; }
+        .insp-row { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); }
+        .insp-val { color: #fff; font-family: monospace; font-weight: 700; }
+        .insp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 2px; }
+        .insp-btn { background: var(--bg-hover); border: 1px solid var(--border-color); color: #fff; padding: 5px; border-radius: 4px; font-size: 10px; font-weight: 600; cursor: pointer; }
+        .insp-btn.del { background: #450a0a; border-color: #991b1b; color: #fca5a5; grid-column: span 2; }
+
+        /* Digital Oscilloscope Window */
+        #scope-window {
+            position: absolute; bottom: 12px; right: 12px; width: 300px; max-width: calc(100% - 24px);
+            background: #0b0d10; border: 1px solid #334155; border-radius: 6px;
+            display: none; flex-direction: column; box-shadow: 0 12px 30px rgba(0,0,0,0.6); z-index: 28;
+        }
+        .scope-header {
+            background: #1e293b; padding: 5px 10px; font-size: 11px; font-weight: 700;
+            display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155;
+        }
+        .scope-close { background: none; border: none; color: #94a3b8; font-weight: bold; cursor: pointer; font-size: 14px; }
+        canvas#scopeCanvas { width: 100%; height: 140px; background: #05080a; display: block; }
+        .scope-footer {
+            padding: 5px 8px; background: #131720; display: flex; justify-content: space-between;
+            align-items: center; font-size: 10px; color: #38bdf8; font-family: monospace;
+        }
+        .scope-ctrl { background: #1e293b; border: 1px solid #334155; color: #fff; padding: 2px 6px; border-radius: 3px; font-size: 10px; cursor: pointer; }
+
+        /* Bottom Status & DMM */
+        .status-bar {
+            height: 36px; background: var(--bg-panel); border-top: 1px solid var(--border-color);
+            display: flex; align-items: center; justify-content: space-between; padding: 0 10px; font-size: 11px; z-index: 30;
+        }
+        .status-info { display: flex; align-items: center; gap: 8px; color: var(--text-muted); font-family: monospace; }
+        .led-dot { width: 8px; height: 8px; border-radius: 50%; background: #475569; }
+        .led-dot.active { background: var(--accent-green); box-shadow: 0 0 8px var(--accent-green); }
+        .dmm-group { display: flex; gap: 6px; }
+        .dmm-box { background: #090a0d; border: 1px solid var(--border-color); padding: 3px 7px; border-radius: 3px; font-family: monospace; font-weight: 700; color: #38bdf8; }
+        .dmm-box span { color: var(--text-muted); font-size: 9px; margin-right: 3px; }
+    </style>
+</head>
+<body>
+
+    <div class="top-bar">
+        <div class="brand-group">
+            <span class="badge">SPICE v2</span>
+            <span class="title">Mualtizem.vox</span>
+            <span class="dev-credit">Eng. Muntadher Ali</span>
+        </div>
+        <div class="action-group">
+            <button class="top-btn" onclick="toggleScope()">Scope</button>
+            <button class="top-btn" onclick="exportCircuit()">Save</button>
+            <button class="top-btn" onclick="document.getElementById('fileInput').click()">Load</button>
+            <input type="file" id="fileInput" accept=".json,.vox" style="display:none" onchange="importCircuit(event)">
+            <button class="top-btn" onclick="clearBoard()">Clear</button>
+            <button id="runBtn" class="btn-run" onclick="toggleSimulation()">▶ Run</button>
+        </div>
+    </div>
+
+    <div class="workspace">
+        <div class="side-dock">
+            <button class="dock-btn active" onclick="setTool('select', this)" title="Select / Drag">
+                <svg viewBox="0 0 24 24"><path d="M4 4l7.07 17 2.51-7.39L21 11.07z"/></svg>
+                <span>SELECT</span>
+            </button>
+            <button class="dock-btn" onclick="setTool('pan', this)" title="Pan Canvas">
+                <svg viewBox="0 0 24 24"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M19 9l3 3-3 3M9 19l3 3 3-3M2 12h20M12 2v20"/></svg>
+                <span>PAN</span>
+            </button>
+            <button class="dock-btn" onclick="setTool('wire', this)" title="Draw Wire">
+                <svg viewBox="0 0 24 24"><path d="M4 20h6v-8h10V4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/></svg>
+                <span>WIRE</span>
+            </button>
+            <button class="dock-btn" onclick="setTool('probe', this)" title="Oscilloscope Probe">
+                <svg viewBox="0 0 24 24"><path d="M3 21l6-6M14 4l6 6-7 7-6-6 7-7z"/></svg>
+                <span>PROBE</span>
+            </button>
+            <div class="dock-sep"></div>
+            <button class="dock-btn" onclick="setTool('vdc', this)" title="DC Voltage Source">
+                <svg viewBox="0 0 24 24"><path d="M12 2v7M12 15v7M6 9h12M9 15h6"/></svg>
+                <span>VDC</span>
+            </button>
+            
