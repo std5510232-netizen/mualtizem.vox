@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>محاكي الدوائر الكهربائية - إصداري الخاص</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; user-select: none; }
+        body { background-color: #1e1e24; color: #fff; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        
+        /* الترويسة الخاصة بحقوقك */
+        header {
+            background: #141418; padding: 10px 15px; display: flex; justify-content: space-between;
+            align-items: center; border-bottom: 2px solid #00a8ff;
+        }
+        .brand { font-weight: bold; font-size: 16px; color: #00a8ff; }
+        .run-btn {
+            background: #2ecc71; color: #000; border: none; padding: 6px 16px;
+            border-radius: 5px; font-weight: bold; font-size: 14px; cursor: pointer;
+        }
+        .run-btn.running { background: #e74c3c; color: #fff; }
+
+        /* شريط الأدوات والعناصر */
+        .toolbar {
+            background: #2b2b36; padding: 8px; display: flex; gap: 8px;
+            overflow-x: auto; border-bottom: 1px solid #444;
+        }
+        .tool-btn {
+            background: #3a3a48; color: #fff; border: 1px solid #555; padding: 8px 12px;
+            border-radius: 6px; font-size: 13px; white-space: nowrap; cursor: pointer;
+        }
+        .tool-btn.active { background: #00a8ff; color: #000; font-weight: bold; border-color: #fff; }
+
+        /* لوحة الرسم (Canvas) */
+        #canvas-container { flex: 1; position: relative; background: #f8f9fa; touch-action: none; }
+        canvas { display: block; width: 100%; height: 100%; }
+
+        /* شاشة الملتيميتر / النتائج السفلية */
+        .meter-panel {
+            background: #141418; padding: 10px 15px; border-top: 2px solid #00a8ff;
+            font-size: 13px; display: flex; justify-content: space-around; align-items: center;
+        }
+        .meter-box { background: #000; border: 1px solid #333; padding: 6px 12px; border-radius: 4px; color: #0f0; font-family: monospace; font-size: 15px; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="brand">⚡ مختبري الكهربائي (حقوقك هنا)</div>
+        <button id="simBtn" class="run-btn" onclick="toggleSimulation()">▶ تشغيل المحاكاة</button>
+    </header>
+
+    <div class="toolbar">
+        <button class="tool-btn active" onclick="selectTool('select', this)">👆 تحديد / تحريك</button>
+        <button class="tool-btn" onclick="selectTool('battery', this)">🔋 مصدر جهد (V)</button>
+        <button class="tool-btn" onclick="selectTool('resistor', this)">〰️ مقاومة (Ω)</button>
+        <button class="tool-btn" onclick="selectTool('ground', this)">⏚ أرضي (GND)</button>
+        <button class="tool-btn" onclick="selectTool('wire', this)">✏️ توصيل سلك</button>
+        <button class="tool-btn" onclick="clearBoard()" style="background:#c0392b;">🗑️ مسح الكل</button>
+    </div>
+
+    <div id="canvas-container">
+        <canvas id="circuitCanvas"></canvas>
+    </div>
+
+    <div class="meter-panel">
+        <div>الفولتية: <span id="v-read" class="meter-box">0.00 V</span></div>
+        <div>التيار: <span id="i-read" class="meter-box">0.00 mA</span></div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('circuitCanvas');
+    const ctx = canvas.getContext('2d');
+    const gridSize = 25; // حجم مربعات الشبكة مثل مالتزم
+    let currentTool = 'select';
+    let isRunning = false;
+
+    // مصفوفات تخزين العناصر والأسلاك
+    let components = [];
+    let wires = [];
+    let wireStart = null;
+    let selectedComp = null;
+
+    // ضبط أبعاد الشاشة تلقائياً
+    function resizeCanvas() {
+        canvas.width = canvas.parentElement.clientWidth;
+        canvas.height = canvas.parentElement.clientHeight;
+        draw();
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // اختيار الأداة من الشريط
+    function selectTool(tool, btn) {
+        currentTool = tool;
+        wireStart = null;
+        document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+    }
+
+    // تقريب الإحداثيات لأقرب نقطة في الشبكة (Snap to Grid)
+    function snap(val) {
+        return Math.round(val / gridSize) * gridSize;
+    }
+
+    // الحصول على إحداثيات اللمس أو الماوس بدقة
+    function getPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+            x: snap(clientX - rect.left),
+            y: snap(clientY - rect.top)
+        };
+    }
+
+    // التعامل مع اللمس والنقر على لوحة العمل
+    canvas.addEventListener('pointerdown', (e) => {
+        const pos = getPos(e);
+
+        if (currentTool === 'battery' || currentTool === 'resistor' || currentTool === 'ground') {
+            const defaultValue = currentTool === 'battery' ? 12 : (currentTool === 'resistor' ? 1000 : 0);
+            components.push({
+                id: Date.now(),
+                type: currentTool,
+                x: pos.x,
+                y: pos.y,
+                value: defaultValue,
+                pins: getComponentPins(currentTool, pos.x, pos.y)
+            });
+            draw();
+        } else if (currentTool === 'wire') {
+            if (!wireStart) {
+                wireStart = pos;
+            } else {
+                // رسم سلك بزاوية قائمة مثل مالتزم
+                wires.push({ x1: wireStart.x, y1: wireStart.y, x2: pos.x, y2: pos.y });
+                wireStart = null;
+                draw();
+            }
+        } else if (currentTool === 'select') {
+            // فحص إذا تم الضغط على عنصر لتغيير قيمته
+            const clicked = components.find(c => Math.abs(c.x - pos.x) < 25 && Math.abs(c.y - pos.y) < 25);
+            if (clicked && clicked.type !== 'ground') {
+                const label = clicked.type === 'battery' ? 'أدخل قيمة الفولتية (V):' : 'أدخل قيمة المقاومة (Ω):';
+                const newVal = prompt(label, clicked.value);
+                if (newVal !== null && !isNaN(newVal) && Number(newVal) > 0) {
+                    clicked.value = Number(newVal);
+                    if (isRunning) calculateCircuit();
+                    draw();
+                }
+            }
+        }
+    });
+
+    // تحديد أطراف التوصيل لكل عنصر
+    function getComponentPins(type, x, y) {
+        if (type === 'ground') return [{ x: x, y: y - 25 }];
+        return [{ x: x - 50, y: y }, { x: x + 50, y: y }];
+    }
+
+    // رسم الشبكة والعناصر والأسلاك
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // 1. رسم نقاط الشبكة (مثل خلفية Multisim)
+        ctx.fillStyle = '#cbd5e1';
+        for (let x = 0; x < canvas.width; x += gridSize) {
+            for (let y = 0; y < canvas.height; y += gridSize) {
+                ctx.fillRect(x - 1, y - 1, 2, 2);
+            }
+        }
+
+        // 2. رسم الأسلاك بزاوية قائمة (Orthogonal Routing)
+        ctx.strokeStyle = isRunning ? '#e74c3c' : '#2c3e50';
+        ctx.lineWidth = 2.5;
+        wires.forEach(w => {
+            ctx.beginPath();
+            ctx.moveTo(w.x1, w.y1);
+            ctx.lineTo(w.x2, w.y1); // خط أفقي
+            ctx.lineTo(w.x2, w.y2); // خط عمودي
+            ctx.stroke();
+        });
+
+        // 3. رسم العناصر الإلكترونية
+        components.forEach(c => {
+            ctx.save();
+            ctx.translate(c.x, c.y);
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 2;
+            ctx.fillStyle = '#000';
+            ctx.font = 'bold 12px sans-serif';
+
+            if (c.type === 'battery') {
+                // رسم بطارية
+                ctx.beginPath();
+                ctx.moveTo(-50, 0); ctx.lineTo(-10, 0);
+                ctx.moveTo(-10, -18); ctx.lineTo(-10, 18); // لوح موجب طويل
+                ctx.moveTo(10, -10); ctx.lineTo(10, 10);   // لوح سالب قصير
+                ctx.moveTo(10, 0); ctx.lineTo(50, 0);
+                ctx.stroke();
+                ctx.fillText(`${c.value}V`, -15, -25);
+            } else if (c.type === 'resistor') {
+                // رسم مقاومة متعرجة
+                ctx.beginPath();
+                ctx.moveTo(-50, 0); ctx.lineTo(-30, 0);
+                ctx.lineTo(-25, -10); ctx.lineTo(-15, 10);
+                ctx.lineTo(-5, -10); ctx.lineTo(5, 10);
+                ctx.lineTo(15, -10); ctx.lineTo(25, 10);
+                ctx.lineTo(30, 0); ctx.lineTo(50, 0);
+                ctx.stroke();
+                ctx.fillText(`${c.value}Ω`, -20, -18);
+            } else if (c.type === 'ground') {
+                // رسم الأرضي
+                ctx.beginPath();
+                ctx.moveTo(0, -25); ctx.lineTo(0, 0);
+                ctx.moveTo(-15, 0); ctx.lineTo(15, 0);
+                ctx.moveTo(-10, 6); ctx.lineTo(10, 6);
+                ctx.moveTo(-4, 12); ctx.lineTo(4, 12);
+                ctx.stroke();
+            }
+
+            // رسم نقاط التوصيل الحمراء الصغيرة عند الأطراف
+            ctx.fillStyle = '#e74c3c';
+            c.pins.forEach(p => {
+                ctx.beginPath();
+                ctx.arc(p.x - c.x, p.y - c.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            ctx.restore();
+        });
+    }
+
+    // محرك الحساب المبدئي (قانون أوم وحل الدوائر البسيطة)
+    function calculateCircuit() {
+        const batteries = components.filter(c => c.type === 'battery');
+        const resistors = components.filter(c => c.type === 'resistor');
+        const grounds = components.filter(c => c.type === 'ground');
+
+        if (grounds.length === 0) {
+            alert("⚠️ تنبيه هندسي (مثل Multisim): يجب وضع طرف أرضي (GND) في الدائرة لتشغيل المحاكاة!");
+            toggleSimulation();
+            return;
+        }
+
+        if (batteries.length > 0 && resistors.length > 0) {
+            // حساب مجموع الفولتيات والمقاومات (نموذج مبدئي سنطوره لمصفوفة MNA)
+  
