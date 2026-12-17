@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mualtizem.vox — SPICE Schematic & Simulation Studio</title>
+    <style>
+        :root {
+            --bg-dark: #181a1f;
+            --bg-panel: #21252b;
+            --bg-hover: #2c313a;
+            --border-color: #333842;
+            --accent-blue: #3b82f6;
+            --accent-green: #10b981;
+            --accent-red: #ef4444;
+            --text-main: #e2e8f0;
+            --text-muted: #94a3b8;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; user-select: none; -webkit-user-select: none; }
+        body { background-color: var(--bg-dark); color: var(--text-main); display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+        /* Top Menu & Simulation Bar */
+        .top-bar {
+            height: 44px; background: var(--bg-panel); border-bottom: 1px solid var(--border-color);
+            display: flex; align-items: center; justify-content: space-between; padding: 0 12px; z-index: 20;
+        }
+        .app-title { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.3px; }
+        .app-badge { background: var(--accent-blue); color: #fff; font-size: 10px; padding: 2px 6px; border-radius: 3px; font-weight: 700; }
+        .author-tag { color: var(--text-muted); font-size: 11px; margin-left: 6px; border-left: 1px solid var(--border-color); padding-left: 8px; }
+
+        .sim-controls { display: flex; align-items: center; gap: 6px; }
+        .btn-exec {
+            display: flex; align-items: center; gap: 5px; background: var(--accent-green); color: #052e16;
+            border: none; padding: 5px 12px; border-radius: 4px; font-size: 12px; font-weight: 700; cursor: pointer;
+        }
+        .btn-exec.active { background: var(--accent-red); color: #fff; }
+        .btn-icon {
+            background: var(--bg-hover); border: 1px solid var(--border-color); color: var(--text-main);
+            padding: 5px 8px; border-radius: 4px; font-size: 11px; cursor: pointer; display: flex; align-items: center; gap: 4px;
+        }
+        .btn-icon:active { background: #3b4252; }
+
+        /* Main Workspace */
+        .workspace { flex: 1; display: flex; position: relative; overflow: hidden; }
+
+        /* Left Component & Tool Dock */
+        .side-dock {
+            width: 54px; background: var(--bg-panel); border-right: 1px solid var(--border-color);
+            display: flex; flex-direction: column; align-items: center; padding: 8px 0; gap: 6px; z-index: 15;
+        }
+        .dock-btn {
+            width: 40px; height: 42px; background: transparent; border: 1px solid transparent; border-radius: 5px;
+            color: var(--text-muted); display: flex; flex-direction: column; align-items: center; justify-content: center;
+            gap: 2px; cursor: pointer; transition: 0.15s;
+        }
+        .dock-btn svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.8; }
+        .dock-btn span { font-size: 9px; font-weight: 600; letter-spacing: 0.2px; }
+        .dock-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+        .dock-btn.active { background: rgba(59, 130, 246, 0.15); border-color: var(--accent-blue); color: var(--accent-blue); }
+        .dock-divider { width: 28px; height: 1px; background: var(--border-color); margin: 2px 0; }
+
+        /* Schematic Canvas */
+        #canvas-wrap { flex: 1; position: relative; background: #ffffff; touch-action: none; }
+        canvas { display: block; width: 100%; height: 100%; }
+
+        /* Floating Property Inspector (CAD Style) */
+        #prop-inspector {
+            position: absolute; top: 10px; right: 10px; background: rgba(24, 26, 31, 0.96);
+            border: 1px solid var(--border-color); border-radius: 6px; padding: 10px; width: 170px;
+            display: none; flex-direction: column; gap: 8px; box-shadow: 0 8px 20px rgba(0,0,0,0.35); z-index: 20;
+        }
+        .prop-header { font-size: 11px; font-weight: 700; color: var(--accent-blue); text-transform: uppercase; border-bottom: 1px solid var(--border-color); padding-bottom: 4px; }
+        .prop-row { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--text-muted); }
+        .prop-val { color: #fff; font-family: monospace; font-weight: 600; }
+        .prop-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 2px; }
+        .prop-btn { background: var(--bg-hover); border: 1px solid var(--border-color); color: var(--text-main); padding: 4px; border-radius: 3px; font-size: 10px; cursor: pointer; text-align: center; }
+        .prop-btn.danger { color: #fca5a5; border-color: #7f1d1d; background: #450a0a; grid-column: span 2; }
+
+        /* Bottom Status & Digital Multimeter Bar */
+        .status-bar {
+            height: 36px; background: var(--bg-panel); border-top: 1px solid var(--border-color);
+            display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 11px; z-index: 20;
+        }
+        .status-left { display: flex; align-items: center; gap: 10px; color: var(--text-muted); font-family: monospace; }
+        .sim-indicator { width: 8px; height: 8px; border-radius: 50%; background: #64748b; display: inline-block; }
+        .sim-indicator.on { background: var(--accent-green); box-shadow: 0 0 8px var(--accent-green); }
+        
+        .dmm-readouts { display: flex; gap: 10px; }
+        .dmm-cell { background: #0d0f12; border: 1px solid var(--border-color); padding: 3px 8px; border-radius: 3px; font-family: 'Courier New', monospace; font-weight: 700; color: #38bdf8; }
+        .dmm-cell span { color: var(--text-muted); font-size: 10px; margin-right: 4px; }
+    </style>
+</head>
+<body>
+
+    <div class="top-bar">
+        <div class="app-title">
+            <span class="app-badge">SPICE</span>
+            Mualtizem.vox
+            <span class="author-tag">Dev: Muntadher Ali</span>
+        </div>
+        <div class="sim-controls">
+            <button class="btn-icon" onclick="clearBoard()" title="Clear Schematic">Clear</button>
+            <button id="simBtn" class="btn-exec" onclick="toggleSimulation()">▶ Run</button>
+        </div>
+    </div>
+
+    <div class="workspace">
+        <div class="side-dock">
+            <button class="dock-btn active" onclick="selectTool('select', this)" title="Select / Move">
+                <svg viewBox="0 0 24 24"><path d="M4 4l7.07 17 2.51-7.39L21 11.07z"/></svg>
+                <span>SELECT</span>
+            </button>
+            <button class="dock-btn" onclick="selectTool('wire', this)" title="Place Wire">
+                <svg viewBox="0 0 24 24"><path d="M4 20h6v-8h10V4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/></svg>
+                <span>WIRE</span>
+            </button>
+            <div class="dock-divider"></div>
+            <button class="dock-btn" onclick="selectTool('battery', this)" title="DC Voltage Source">
+                <svg viewBox="0 0 24 24"><path d="M12 2v7M12 15v7M6 9h12M9 15h6"/></svg>
+                <span>VDC</span>
+            </button>
+            <button class="dock-btn" onclick="selectTool('resistor', this)" title="Resistor">
+                <svg viewBox="0 0 24 24"><path d="M2 12h4l2-5 3 10 3-10 3 10 2-5h3"/></svg>
+                <span>RES</span>
+            </button>
+            <button class="dock-btn" onclick="selectTool('ground', this)" title="Reference Ground">
+                <svg viewBox="0 0 24 24"><path d="M12 4v10M5 14h14M8 18h8M10 21h4"/></svg>
+                <span>GND</span>
+            </button>
+        </div>
+
+        <div id="canvas-wrap">
+            <canvas id="schematicCanvas"></canvas>
+
+            <div id="prop-inspector">
+                <div class="prop-header" id="prop-title">COMPONENT</div>
+                <div class="prop-row"><span>Value:</span><span class="prop-val" id="prop-val-text">1kΩ</span></div>
+                <div class="prop-row"><span>Angle:</span><span class="prop-val" id="prop-ang-text">0°</span></div>
+                <div class="prop-actions">
+                    <button class="prop-btn" onclick="rotateSelected()">Rotate 90°</button>
+                    <button class="prop-btn" onclick="editSelectedValue()">Edit Val</button>
+                    <button class="prop-btn danger" onclick="deleteSelected()">Delete Part</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="status-bar">
+        <div class="status-left">
+            <span id="sim-led" class="sim-indicator"></span>
+            <span id="coord-read">X:0 Y:0</span>
+        </div>
+        <div class="dmm-readouts">
+            <div class="dmm-cell"><span>V:</span><b id="v-read">0.00 V</b></div>
+            <div class="dmm-cell"><span>I:</span><b id="i-read">0.00 mA</b></div>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('schematicCanvas');
+    const ctx = canvas.getContext('2d');
+    const gridSize = 20;
+
+    let currentTool = 'select';
+    let isRunning = false;
+    let components = [];
+    let wires = [];
+    let wireStart = null;
+    let pointerPos = { x: 0, y: 0 };
+    let selectedComp = null;
+    let isDragging = false;
+    let nodeVoltages = {};
+    let partCounter = { battery: 1, resistor: 1, ground: 1 };
+
+    function resizeCanvas() {
+        const wrap = document.getElementById('canvas-wrap');
+        canvas.width = wrap.clientWidth;
+        canvas.height = wrap.clientHeight;
+        draw();
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function selectTool(tool, btn) {
+        currentTool = tool;
+        wireStart = null;
+        if (tool !== 'select') {
+                                            
