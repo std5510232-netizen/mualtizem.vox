@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mualtizem.vox — SPICE Circuit Studio</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div class="top-bar">
+        <div class="brand-group">
+            <span class="badge">SPICE v2</span>
+            <span class="title">Mualtizem.vox</span>
+            <span class="dev-credit">Eng. Muntadher Ali</span>
+        </div>
+        <div class="action-group">
+            <button class="top-btn" onclick="toggleScope()">Scope</button>
+            <button class="top-btn" onclick="exportCircuit()">Save</button>
+            <button class="top-btn" onclick="document.getElementById('fileInput').click()">Load</button>
+            <input type="file" id="fileInput" accept=".json,.vox" style="display:none" onchange="importCircuit(event)">
+            <button class="top-btn" onclick="clearBoard()">Clear</button>
+            <button id="runBtn" class="btn-run" onclick="toggleSimulation()">▶ Run</button>
+        </div>
+    </div>
+
+    <div class="workspace">
+        <div class="side-dock">
+            <button class="dock-btn active" onclick="setTool('select', this)">
+                <svg viewBox="0 0 24 24"><path d="M4 4l7.07 17 2.51-7.39L21 11.07z"/></svg>
+                <span>SELECT</span>
+            </button>
+            <button class="dock-btn" onclick="setTool('pan', this)">
+                <svg viewBox="0 0 24 24"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M19 9l3 3-3 3M9 19l3 3 3-3M2 12h20M12 2v20"/></svg>
+                <span>PAN</span>
+            </button>
+            <button class="dock-btn" onclick="setTool('wire', this)">
+                <svg viewBox="0 0 24 24"><path d="M4 20h6v-8h10V4"/><circle cx="4" cy="20" r="2"/><circle cx="20" cy="4" r="2"/></svg>
+                <span>WIRE</span>
+            </button>
+            <button class="dock-btn" onclick="setTool('probe', this)">
+                <svg viewBox="0 0 24 24"><path d="M3 21l6-6M14 4l6 6-7 7-6-6 7-7z"/></svg>
+                <span>PROBE</span>
+            </button>
+            <div class="dock-sep"></div>
+            <button class="dock-btn" onclick="setTool('vdc', this)">
+                <svg viewBox="0 0 24 24"><path d="M12 2v7M12 15v7M6 9h12M9 15h6"/></svg>
+                <span>VDC</span>
+            </button>
+            <button class="dock-btn" onclick="setTool('vac', this)">
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12c1.5-3 3-3 4 0s2.5 3 4 0"/></svg>
+                <span>VAC</span>
+            </button>
+            <button class="dock-btn" onclick="setTool('res', this)">
+                <svg viewBox="0 0 24 24"><path d="M2 12h4l2-5 3 10 3-10 3 10 2-5h3"/></svg>
+                <span>RES</span>
+            </button>
+            <button class="dock-btn" onclick="setTool('cap', this)">
+                <svg viewBox="0 0 24 24"><path d="M2 12h8M14 12h8M10 5v14M14 5v14"/></svg>
+                <span>CAP</span>
+            </button>
+            <button class="dock-btn" onclick="setTool('ind', this)">
+                <svg viewBox="0 0 24 24"><path d="M2 12h3a3 3 0 0 1 6 0 3 3 0 0 1 6 0 3 3 0 0 1 6 0h1"/></svg>
+                <span>IND</span>
+            </button>
+            <button class="dock-btn" onclick="setTool('diode', this)">
+                <svg viewBox="0 0 24 24"><path d="M3 12h6M15 12h6M9 7l6 5-6 5V7zM15 7v10"/></svg>
+                <span>DIODE</span>
+            </button>
+            <button class="dock-btn" onclick="setTool('led', this)">
+                <svg viewBox="0 0 24 24"><path d="M3 14h6M15 14h6M9 9l6 5-6 5V9zM15 9v10M14 6l3-3M17 8l3-3"/></svg>
+                <span>LED</span>
+            </button>
+            <button class="dock-btn" onclick="setTool('gnd', this)">
+                <svg viewBox="0 0 24 24"><path d="M12 4v10M5 14h14M8 18h8M10 21h4"/></svg>
+                <span>GND</span>
+            </button>
+        </div>
+
+        <div id="canvas-wrap">
+            <canvas id="schematicCanvas"></canvas>
+
+            <div class="zoom-controls">
+                <button class="zoom-btn" onclick="changeZoom(0.2)">+</button>
+                <button class="zoom-btn" onclick="changeZoom(-0.2)">−</button>
+                <button class="zoom-btn" style="width:auto;padding:0 6px;font-size:10px;" onclick="resetView()">100%</button>
+            </div>
+
+            <div id="inspector">
+                <div class="insp-head"><span id="insp-name">R1</span><span id="insp-type">RES</span></div>
+                <div class="insp-row"><span>Value:</span><span class="insp-val" id="insp-val">1kΩ</span></div>
+                <div class="insp-row" id="insp-freq-row" style="display:none;"><span>Freq:</span><span class="insp-val" id="insp-freq">50Hz</span></div>
+                <div class="insp-row"><span>Angle:</span><span class="insp-val" id="insp-ang">0°</span></div>
+                <div class="insp-grid">
+                    <button class="insp-btn" onclick="rotateSelected()">Rotate 90°</button>
+                    <button class="insp-btn" onclick="editSelectedValue()">Edit Val</button>
+                    <button class="insp-btn" id="insp-freq-btn" style="display:none;grid-column:span 2;" onclick="editSelectedFreq()">Set Freq (Hz)</button>
+                    <button class="insp-btn del" onclick="deleteSelected()">Delete Component</button>
+                </div>
+            </div>
+
+            <div id="scope-window">
+                <div class="scope-header">
+                    <span>OSCILLOSCOPE — CH1</span>
+                    <button class="scope-close" onclick="toggleScope()">✕</button>
+                </div>
+                <canvas id="scopeCanvas" width="300" height="140"></canvas>
+                <div class="scope-footer">
+                    <span id="scope-vpp">Vpp: 0.00V | 5V/div</span>
+                    <div>
+                        <button class="scope-ctrl" onclick="adjustScopeScale(0.5)">V+</button>
+                        <button class="scope-ctrl" onclick="adjustScopeScale(2)">V-</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="status-bar">
+        <div class="status-info">
+            <span id="sim-led" class="led-dot"></span>
+            <span id="time-read">t = 0.0ms</span>
+        </div>
+        <div class="dmm-group">
+            <div class="dmm-box"><span>V:</span><b id="v-read">0.00 V</b></div>
+            <div class="dmm-box"><span>I:</span><b id="i-read">0.00 mA</b></div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+                  </html>
+                  
